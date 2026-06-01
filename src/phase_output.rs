@@ -208,7 +208,7 @@ pub fn persist_phase_output(
     attempt: u32,
     outcome: &PhaseExecutionOutcome,
 ) -> anyhow::Result<()> {
-    #[cfg(test)]
+    #[cfg(any(test, feature = "test-fault"))]
     test_fault::maybe_fail()?;
     let dir = phase_output_dir(project_root, workflow_id);
     std::fs::create_dir_all(&dir)?;
@@ -507,7 +507,7 @@ pub(crate) fn build_workflow_pipeline_context(
 /// `io::ErrorKind::PermissionDenied`; the matching workflow_execute test
 /// then verifies that the surrounding scheduler does NOT advance the
 /// workflow state when persistence fails.
-#[cfg(test)]
+#[cfg(any(test, feature = "test-fault"))]
 pub mod test_fault {
     use std::cell::Cell;
 

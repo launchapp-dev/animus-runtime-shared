@@ -1,6 +1,6 @@
 [package]
 name = "animus-runtime-shared"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2021"
 description = "Shared runtime modules used by Animus's workflow_runner plugins and the kernel daemon — phase session/output state, agent memory, runtime contract construction, the runner Unix-socket IPC bridge, workflow event emitters, and the reattach back-channel."
 license = "Elastic-2.0"
@@ -31,6 +31,12 @@ protocol            = { git = "https://github.com/launchapp-dev/animus-cli", rev
 orchestrator-core   = { git = "https://github.com/launchapp-dev/animus-cli", rev = "e02ae75b79558029cf1dfb92b787d8fd8d54c641" }
 orchestrator-config = { git = "https://github.com/launchapp-dev/animus-cli", rev = "e02ae75b79558029cf1dfb92b787d8fd8d54c641" }
 orchestrator-store  = { git = "https://github.com/launchapp-dev/animus-cli", rev = "e02ae75b79558029cf1dfb92b787d8fd8d54c641" }
+
+[features]
+# Exposes the `phase_session::test_fault` and `phase_output::test_fault`
+# helpers to downstream test crates (e.g. the plugin's integration tests)
+# without making them visible in production builds.
+test-fault = []
 
 [dev-dependencies]
 tempfile = "3.10"
