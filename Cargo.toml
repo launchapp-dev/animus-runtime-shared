@@ -1,6 +1,6 @@
 [package]
 name = "animus-runtime-shared"
-version = "0.1.2"
+version = "0.1.3"
 edition = "2021"
 description = "Shared runtime modules used by Animus's workflow_runner plugins and the kernel daemon — phase session/output state, agent memory, runtime contract construction, the runner Unix-socket IPC bridge, workflow event emitters, and the reattach back-channel."
 license = "Elastic-2.0"
@@ -20,16 +20,20 @@ regex = "1"
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 sha2 = "0.10"
+thiserror = "2"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "io-util", "process", "time", "net", "sync"] }
 tracing = "0.1"
 uuid = { version = "1", features = ["v4", "serde"] }
+zstd = "0.13"
 
 # ao-cli helper crates — pinned to the v0.5 baseline. Override via
 # `[patch."https://github.com/launchapp-dev/animus-cli"]` for local
 # development against an unpublished ao-cli rev.
-protocol            = { git = "https://github.com/launchapp-dev/animus-cli", rev = "f7539efbfe24f78f89c20a165b969a85ad28acc7", package = "protocol" }
-orchestrator-core   = { git = "https://github.com/launchapp-dev/animus-cli", rev = "f7539efbfe24f78f89c20a165b969a85ad28acc7" }
-orchestrator-config = { git = "https://github.com/launchapp-dev/animus-cli", rev = "f7539efbfe24f78f89c20a165b969a85ad28acc7" }
+protocol                 = { git = "https://github.com/launchapp-dev/animus-cli", rev = "f7539efbfe24f78f89c20a165b969a85ad28acc7", package = "protocol" }
+orchestrator-core        = { git = "https://github.com/launchapp-dev/animus-cli", rev = "f7539efbfe24f78f89c20a165b969a85ad28acc7" }
+orchestrator-config      = { git = "https://github.com/launchapp-dev/animus-cli", rev = "f7539efbfe24f78f89c20a165b969a85ad28acc7" }
+animus-plugin-protocol   = { git = "https://github.com/launchapp-dev/animus-cli", rev = "f7539efbfe24f78f89c20a165b969a85ad28acc7" }
+orchestrator-plugin-host = { git = "https://github.com/launchapp-dev/animus-cli", rev = "f7539efbfe24f78f89c20a165b969a85ad28acc7" }
 
 [features]
 # Exposes the `phase_session::test_fault` and `phase_output::test_fault`
