@@ -1,6 +1,6 @@
 [package]
 name = "animus-runtime-shared"
-version = "0.1.1"
+version = "0.1.2"
 edition = "2021"
 description = "Shared runtime modules used by Animus's workflow_runner plugins and the kernel daemon — phase session/output state, agent memory, runtime contract construction, the runner Unix-socket IPC bridge, workflow event emitters, and the reattach back-channel."
 license = "Elastic-2.0"
@@ -27,10 +27,9 @@ uuid = { version = "1", features = ["v4", "serde"] }
 # ao-cli helper crates — pinned to the v0.5 baseline. Override via
 # `[patch."https://github.com/launchapp-dev/animus-cli"]` for local
 # development against an unpublished ao-cli rev.
-protocol            = { git = "https://github.com/launchapp-dev/animus-cli", rev = "e02ae75b79558029cf1dfb92b787d8fd8d54c641", package = "protocol" }
-orchestrator-core   = { git = "https://github.com/launchapp-dev/animus-cli", rev = "e02ae75b79558029cf1dfb92b787d8fd8d54c641" }
-orchestrator-config = { git = "https://github.com/launchapp-dev/animus-cli", rev = "e02ae75b79558029cf1dfb92b787d8fd8d54c641" }
-orchestrator-store  = { git = "https://github.com/launchapp-dev/animus-cli", rev = "e02ae75b79558029cf1dfb92b787d8fd8d54c641" }
+protocol            = { git = "https://github.com/launchapp-dev/animus-cli", rev = "f7539efbfe24f78f89c20a165b969a85ad28acc7", package = "protocol" }
+orchestrator-core   = { git = "https://github.com/launchapp-dev/animus-cli", rev = "f7539efbfe24f78f89c20a165b969a85ad28acc7" }
+orchestrator-config = { git = "https://github.com/launchapp-dev/animus-cli", rev = "f7539efbfe24f78f89c20a165b969a85ad28acc7" }
 
 [features]
 # Exposes the `phase_session::test_fault` and `phase_output::test_fault`

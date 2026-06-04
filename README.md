@@ -35,7 +35,7 @@ Heavy execution machinery (`phase_executor`, `workflow_execute`,
 
 This crate follows semver. The first release is `v0.1.0`. It pins to the
 v0.5 baseline rev of `launchapp-dev/animus-cli` for `protocol`,
-`orchestrator-core`, `orchestrator-config`, `orchestrator-store`.
+`orchestrator-core` (with the `store::*` submodule folded in by ao-cli v0.5.3), `orchestrator-config`.
 
 ## License
 
