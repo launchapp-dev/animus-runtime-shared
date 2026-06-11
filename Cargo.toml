@@ -27,10 +27,10 @@ uuid = { version = "1", features = ["v4", "serde"] }
 # ao-cli helper crates — pinned to the v0.5 baseline. Override via
 # `[patch."https://github.com/launchapp-dev/animus-cli"]` for local
 # development against an unpublished ao-cli rev.
-protocol            = { git = "https://github.com/launchapp-dev/animus-cli", rev = "2be4d39a686d7886eeefd71d8fbd4ca8dd02c43e", package = "protocol" }
-orchestrator-core   = { git = "https://github.com/launchapp-dev/animus-cli", rev = "2be4d39a686d7886eeefd71d8fbd4ca8dd02c43e" }
-orchestrator-config = { git = "https://github.com/launchapp-dev/animus-cli", rev = "2be4d39a686d7886eeefd71d8fbd4ca8dd02c43e" }
-orchestrator-store  = { git = "https://github.com/launchapp-dev/animus-cli", rev = "2be4d39a686d7886eeefd71d8fbd4ca8dd02c43e" }
+protocol            = { git = "https://github.com/launchapp-dev/animus-cli", rev = "6e784b1608dbf29b93cab567481ca621dd9dc87d", package = "protocol" }
+orchestrator-core   = { git = "https://github.com/launchapp-dev/animus-cli", rev = "6e784b1608dbf29b93cab567481ca621dd9dc87d" }
+orchestrator-config = { git = "https://github.com/launchapp-dev/animus-cli", rev = "6e784b1608dbf29b93cab567481ca621dd9dc87d" }
+orchestrator-store  = { git = "https://github.com/launchapp-dev/animus-cli", rev = "6e784b1608dbf29b93cab567481ca621dd9dc87d" }
 
 [features]
 # Exposes the `phase_session::test_fault` and `phase_output::test_fault`

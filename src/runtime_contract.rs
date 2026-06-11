@@ -382,6 +382,35 @@ pub fn inject_default_stdio_mcp_with_config(
     project_root: &str,
     mcp_config: &protocol::McpRuntimeConfig,
 ) {
+    inject_default_stdio_mcp_for_workflow(runtime_contract, project_root, mcp_config, None, None);
+}
+
+/// Variant of [`inject_default_stdio_mcp_with_config`] that pins the spawned
+/// `animus mcp serve` to a known agent profile (`--agent-id`) and workflow
+/// (`--workflow-id`). The agent pin makes the server ignore the payload
+/// `agent_id` on the blocking `animus.agent.ask` /
+/// `animus.agent.request_approval` tools, so an agent cannot claim a sibling
+/// profile whose `approval_policy` is more permissive; the workflow pin flips
+/// those tools' default wait mode to "suspend" (kernel `animus mcp serve
+/// --workflow-id`, v0.5.8+) so the bound workflow parks instead of blocking
+/// the session. Both flags are only appended to the DEFAULT serve args —
+/// host-supplied `stdio_args_json` is passed through untouched.
+///
+/// Runtime requirement: the serve binary these args are passed to is the
+/// HOST kernel's `animus` (the daemon's `mcp_config.stdio_command`, or the
+/// sibling-binary fallback below) — NOT anything built from the animus-cli
+/// rev this crate pins, which only contributes library crates. The pins
+/// must therefore run against an installed kernel whose `mcp serve`
+/// accepts `--agent-id` and `--workflow-id` (animus-cli main as of the
+/// v0.5.8 HITL work). Older kernels reject the flags at argument parsing,
+/// so pass `None` for both pins when targeting a pre-HITL kernel.
+pub fn inject_default_stdio_mcp_for_workflow(
+    runtime_contract: &mut Value,
+    project_root: &str,
+    mcp_config: &protocol::McpRuntimeConfig,
+    agent_profile_id: Option<&str>,
+    workflow_id: Option<&str>,
+) {
     if runtime_contract
         .pointer("/mcp/stdio/command")
         .and_then(Value::as_str)
@@ -455,12 +484,25 @@ pub fn inject_default_stdio_mcp_with_config(
         .as_deref()
         .and_then(|v| serde_json::from_str::<Vec<String>>(v).ok())
         .unwrap_or_else(|| {
-            vec![
+            let mut args = vec![
                 "--project-root".to_string(),
                 project_root.to_string(),
                 "mcp".to_string(),
                 "serve".to_string(),
-            ]
+            ];
+            if let Some(agent_id) = agent_profile_id
+                .map(str::trim)
+                .filter(|value| !value.is_empty())
+            {
+                args.push("--agent-id".to_string());
+                args.push(agent_id.to_string());
+            }
+            if let Some(workflow_id) = workflow_id.map(str::trim).filter(|value| !value.is_empty())
+            {
+                args.push("--workflow-id".to_string());
+                args.push(workflow_id.to_string());
+            }
+            args
         });
 
     if let Some(mcp) = runtime_contract
@@ -1541,6 +1583,114 @@ mod tests {
             arg_strings,
             vec!["--from-host", "--json"],
             "host-supplied stdio_args_json must override the project-root fallback"
+        );
+    }
+
+    /// v0.4.3: when the workflow runner injects the default `animus mcp
+    /// serve` stdio server for a phase, it pins the spawned server to the
+    /// phase's agent profile (`--agent-id`) and the executing workflow
+    /// (`--workflow-id`) so the kernel's suspend-mode HITL surface
+    /// activates for `animus.agent.ask` / `animus.agent.request_approval`.
+    #[test]
+    fn inject_default_stdio_mcp_for_workflow_appends_agent_and_workflow_pins() {
+        let mut runtime_contract = serde_json::json!({
+            "cli": { "capabilities": { "supports_mcp": true } },
+            "mcp": {}
+        });
+        let mcp_config = protocol::McpRuntimeConfig {
+            stdio_command: Some("/opt/host/bin/animus".to_string()),
+            ..Default::default()
+        };
+        inject_default_stdio_mcp_for_workflow(
+            &mut runtime_contract,
+            "/tmp/project",
+            &mcp_config,
+            Some("swe"),
+            Some("wf-123"),
+        );
+
+        let args = runtime_contract
+            .pointer("/mcp/stdio/args")
+            .and_then(Value::as_array)
+            .expect("stdio args");
+        let arg_strings: Vec<&str> = args.iter().filter_map(|value| value.as_str()).collect();
+        assert_eq!(
+            arg_strings,
+            vec![
+                "--project-root",
+                "/tmp/project",
+                "mcp",
+                "serve",
+                "--agent-id",
+                "swe",
+                "--workflow-id",
+                "wf-123",
+            ],
+            "default serve args must carry the agent and workflow pins"
+        );
+    }
+
+    /// Host-supplied `stdio_args_json` is an explicit override: the
+    /// workflow/agent pins must NOT be appended to it.
+    #[test]
+    fn inject_default_stdio_mcp_for_workflow_leaves_host_args_untouched() {
+        let mut runtime_contract = serde_json::json!({
+            "cli": { "capabilities": { "supports_mcp": true } },
+            "mcp": {}
+        });
+        let mcp_config = protocol::McpRuntimeConfig {
+            stdio_command: Some("/opt/host/bin/host-mcp".to_string()),
+            stdio_args_json: Some(serde_json::to_string(&vec!["--from-host"]).unwrap()),
+            ..Default::default()
+        };
+        inject_default_stdio_mcp_for_workflow(
+            &mut runtime_contract,
+            "/tmp/project",
+            &mcp_config,
+            Some("swe"),
+            Some("wf-123"),
+        );
+
+        let args = runtime_contract
+            .pointer("/mcp/stdio/args")
+            .and_then(Value::as_array)
+            .expect("stdio args");
+        let arg_strings: Vec<&str> = args.iter().filter_map(|value| value.as_str()).collect();
+        assert_eq!(
+            arg_strings,
+            vec!["--from-host"],
+            "host-supplied stdio_args_json must pass through without pins"
+        );
+    }
+
+    /// Blank pins must not produce dangling flags.
+    #[test]
+    fn inject_default_stdio_mcp_for_workflow_skips_blank_pins() {
+        let mut runtime_contract = serde_json::json!({
+            "cli": { "capabilities": { "supports_mcp": true } },
+            "mcp": {}
+        });
+        let mcp_config = protocol::McpRuntimeConfig {
+            stdio_command: Some("/opt/host/bin/animus".to_string()),
+            ..Default::default()
+        };
+        inject_default_stdio_mcp_for_workflow(
+            &mut runtime_contract,
+            "/tmp/project",
+            &mcp_config,
+            Some("   "),
+            None,
+        );
+
+        let args = runtime_contract
+            .pointer("/mcp/stdio/args")
+            .and_then(Value::as_array)
+            .expect("stdio args");
+        let arg_strings: Vec<&str> = args.iter().filter_map(|value| value.as_str()).collect();
+        assert_eq!(
+            arg_strings,
+            vec!["--project-root", "/tmp/project", "mcp", "serve"],
+            "blank agent/workflow pins must be skipped entirely"
         );
     }
 }
