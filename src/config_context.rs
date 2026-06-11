@@ -249,6 +249,77 @@ impl RuntimeConfigContext {
             .and_then(|def| def.command.as_ref())
             .or_else(|| self.agent_runtime_config.phase_command(phase_id))
     }
+
+    /// Resolved provider permission/approval mode for a phase, with the
+    /// kernel cascade extended by the workflow YAML overlay:
+    /// YAML phase `runtime.permission_mode` > agent-runtime phase
+    /// `runtime.permission_mode` > the phase agent profile's
+    /// `permission_mode` (agent id resolved YAML-first, profile looked up
+    /// in the YAML `agents:` overlay first). The workflow runner maps the
+    /// resolved value onto `SessionRequest.permission_mode`.
+    // TODO(codex-p2): workflow validation accepts case-insensitive phase
+    // references, but every accessor in this module does exact-match
+    // `get(phase_id)` lookups, so a differently-cased reference falls
+    // through to the agent-runtime defaults. Fixing only this accessor
+    // would make the module's semantics inconsistent; normalize the
+    // lookup for ALL accessors in one pass in a follow-up.
+    pub fn phase_permission_mode(&self, phase_id: &str) -> Option<String> {
+        if let Some(value) = self
+            .yaml_phase_runtime(phase_id)
+            .and_then(|r| r.permission_mode.as_deref())
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        {
+            return Some(value.to_string());
+        }
+        if let Some(value) = self
+            .agent_runtime_config
+            .phase_execution(phase_id)
+            .and_then(|def| def.runtime.as_ref())
+            .and_then(|r| r.permission_mode.as_deref())
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        {
+            return Some(value.to_string());
+        }
+        let agent_id = self.phase_agent_id(phase_id)?;
+        self.workflow_config
+            .config
+            .agent_profiles
+            .get(&agent_id)
+            .and_then(|profile| profile.permission_mode.as_deref())
+            .or_else(|| {
+                self.agent_runtime_config
+                    .agent_profile(&agent_id)
+                    .and_then(|profile| profile.permission_mode.as_deref())
+            })
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(ToOwned::to_owned)
+    }
+
+    /// True when the phase's agent profile (agent id resolved YAML-first,
+    /// profile looked up in the YAML `agents:` overlay first) carries an
+    /// `approval_policy`. The workflow runner uses this to set
+    /// `approvals: true` on the runtime contract so the v0.1.13.5
+    /// transports activate the claude `--permission-prompt-tool` hook /
+    /// approvals prompt preamble.
+    pub fn phase_has_approval_policy(&self, phase_id: &str) -> bool {
+        let Some(agent_id) = self.phase_agent_id(phase_id) else {
+            return false;
+        };
+        self.workflow_config
+            .config
+            .agent_profiles
+            .get(&agent_id)
+            .and_then(|profile| profile.approval_policy.as_ref())
+            .or_else(|| {
+                self.agent_runtime_config
+                    .agent_profile(&agent_id)
+                    .and_then(|profile| profile.approval_policy.as_ref())
+            })
+            .is_some()
+    }
 }
 
 #[cfg(test)]
@@ -380,6 +451,86 @@ mod tests {
         assert!(
             ctx.phase_fallback_tools("implementation").is_empty(),
             "YAML fallback_models without YAML fallback_tools must NOT inherit unrelated agent_runtime_config tools — they would mismatch by index"
+        );
+    }
+
+    /// v0.4.3: `permission_mode` set on a workflow YAML phase definition
+    /// (or a YAML-only phase) must resolve through the context, not just
+    /// the agent runtime config; and `approval_policy` on a YAML
+    /// `agents:` profile selected by a YAML phase `agent_id` must flip
+    /// `phase_has_approval_policy`.
+    #[test]
+    fn yaml_phase_permission_mode_and_approval_policy_resolve_through_context() {
+        use orchestrator_config::agent_runtime_config::ApprovalPolicy;
+
+        let override_def = PhaseExecutionDefinition {
+            mode: PhaseExecutionMode::Agent,
+            agent_id: Some("yaml-agent".to_string()),
+            directive: None,
+            system_prompt: None,
+            runtime: Some(AgentRuntimeOverrides {
+                permission_mode: Some("acceptEdits".to_string()),
+                ..Default::default()
+            }),
+            capabilities: None,
+            output_contract: None,
+            output_json_schema: None,
+            decision_contract: None,
+            retry: None,
+            skills: Vec::new(),
+            command: None,
+            manual: None,
+            default_tool: None,
+            idempotency: Default::default(),
+        };
+        let mut ctx = make_ctx_with_yaml_override("yaml-only-phase", override_def);
+
+        assert_eq!(
+            ctx.phase_permission_mode("yaml-only-phase").as_deref(),
+            Some("acceptEdits"),
+            "a YAML phase runtime permission_mode must resolve even for workflow-only phases"
+        );
+        assert!(
+            !ctx.phase_has_approval_policy("yaml-only-phase"),
+            "no profile, no policy"
+        );
+
+        // A YAML `agents:` profile carrying an approval_policy, selected by
+        // the YAML phase agent_id, must flip the approvals check — and its
+        // profile-level permission_mode must be the fallback when the phase
+        // runtime block omits one.
+        let profile = orchestrator_config::agent_runtime_config::AgentProfile {
+            permission_mode: Some("plan".to_string()),
+            approval_policy: Some(ApprovalPolicy::default()),
+            ..Default::default()
+        };
+        ctx.workflow_config
+            .config
+            .agent_profiles
+            .insert("yaml-agent".to_string(), profile);
+
+        assert!(
+            ctx.phase_has_approval_policy("yaml-only-phase"),
+            "an approval_policy on the YAML-selected agent profile must be visible"
+        );
+        assert_eq!(
+            ctx.phase_permission_mode("yaml-only-phase").as_deref(),
+            Some("acceptEdits"),
+            "the phase runtime block still wins over the profile"
+        );
+
+        // Drop the phase-level mode: the YAML profile's mode becomes the
+        // resolved value.
+        ctx.workflow_config
+            .config
+            .phase_definitions
+            .get_mut("yaml-only-phase")
+            .expect("yaml phase")
+            .runtime = None;
+        assert_eq!(
+            ctx.phase_permission_mode("yaml-only-phase").as_deref(),
+            Some("plan"),
+            "the YAML agent profile's permission_mode must be the fallback"
         );
     }
 
